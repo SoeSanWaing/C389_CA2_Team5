@@ -487,7 +487,7 @@ Demo rules: page already open and warmed up, say up front that the first turn is
 ## 14. Open questions
 
 1. ~~Real names of baseline tools 4 and 5.~~ Answered: `today` and `list_categories`.
-2. Nominated account: which member?
+2. ~~Nominated account: which member?~~ Member 1's n8n account and spreadsheet (30 Nov 2026; tell the lecturer and the team).
 3. Keep the `txn_id` rule (date + amount + merchant) or add the category or note? Is the duplicate check before the append built (M2)?
 4. ~~Vector store: hosted or in-memory?~~ Decided: Pinecone (M4). Fallback: in-memory plus re-ingest.
 5. ~~Does the fee schedule add a spending category such as `school fees`?~~ Yes (F17, M2).
@@ -543,5 +543,6 @@ Demo rules: page already open and warmed up, say up front that the first turn is
 **Added**
 - Upload form: G9, S-16 to S-18, F26 to F28, R13, Section 7.4.
 - Build order (Section 12) and open questions 15 and 16.
+- Nominated account: Member 1's (open question 2).
 
 **Not updated:** `Member-Task-Guide-v2.md` still follows v0.3. The Member 1 PRD still needs R10 to R13.
