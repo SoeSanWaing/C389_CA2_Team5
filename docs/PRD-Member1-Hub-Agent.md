@@ -6,13 +6,15 @@
 | **Scenario** | S5 Notes and Reading Assistant (pattern: a tool, with retrieval) |
 | **Owner** | Member 1 |
 | **Repo** | https://github.com/SoeSanWaing/C389_CA2_Team5 |
-| **Status** | Draft v0.1, 17 Nov 2026 |
-| **Parent PRD** | [PRD-Project.md](PRD-Project.md) |
+| **Status** | Draft v0.2, 30 Nov 2026 (names, inputs and settings corrected to the Lesson 10–13 baseline) |
+| **Parent PRD** | [PRD-Project-v0.4.md](PRD-Project-v0.4.md) |
 | **Hard deadline** | Merged on the nominated account **before Lesson 14**; final submission 23:59 on presentation day (Lesson 17 or 18) |
 
 ---
 
 ## 1. Purpose
+
+The build starts from the Lesson 13 hub (`L12_hub`, agent node `Finance Assistant`) and its spokes. S5 is added beside the Finance Tracker; nothing in finance is rebuilt or renamed.
 
 The hub is the one entry point that holds everything together. It takes a chat message, keeps session memory, and picks one of **seven tools**: six finance tools from the baseline and one new S5 notes tool. This PRD covers:
 
@@ -59,13 +61,14 @@ These are checked on the merged build, on the nominated account, at the demo.
 | # | As a user I want to... | Tool(s) the hub should pick |
 |---|---|---|
 | U1 | "Spent $4.50 on chicken rice at lunch" → have it logged | `log_expense` |
-| U2 | "How much did I spend on food this month vs budget?" | `analyse_spending` |
-| U3 | "Any tips to cut my spending?" | `get_advice` (which uses Analyst figures only) |
-| U4 | "Delete the Grab ride from yesterday" → it names the entry and asks first | `delete_expense` (find, then confirm) |
+| U2 | "How much did I spend on food this month vs budget?" | `today`, then `summarise_spending` |
+| U3 | "Any tips to cut my spending?" | `today`, then `budget_advice` (which uses Analyst figures only) |
+| U4 | "Delete the Grab ride from yesterday" → it names the entry and asks first | `today`, then `delete_expense` with an empty `confirm_txn_id`; a second call with the returned id only after a yes |
 | U5 | "What does my notes say about the late payment fee?" → answer plus the document it came from | `notes_assistant` (action `ask`) |
-| U6 | "What's the capital of France?" (not in docs) → plain "I couldn't find that in your documents" | `notes_assistant` → no match |
-| U7 | "How much have I spent on school fees this month, and what does the fee schedule say is due next term?" | `analyse_spending` **and** `notes_assistant` in the same turn |
-| U8 | "What did I just ask you?" | No tool, answered from session memory |
+| U6 | "What do my notes say about the population of Japan?" (not in docs) → "I couldn't find that in your stored documents." | `notes_assistant` → no match |
+| U7 | "How much have I spent on school fees this month, and what does the fee schedule say is due next term?" | `today`, then `summarise_spending` **and** `notes_assistant` in the same turn |
+| U8 | "What did I just ask you?" | No tool, answered from session memory (a spending figure always needs a fresh tool call) |
+| U9 | "What is the capital of France?" (does not ask about the documents; fixed eval E11) | No tool; says it can only help with spending and stored documents |
 
 ---
 
@@ -75,26 +78,26 @@ These are checked on the merged build, on the nominated account, at the demo.
 
 | Node | Config |
 |---|---|
-| **Chat Trigger** | Public, hosted/embedded mode, allowed origin = Member 5's page URL (never `*`) |
-| **AI Agent** | Tools Agent. System message from Section 5.2 |
-| **Chat Model** | The class model credential on the nominated account. Low temperature (0–0.2) for stable routing |
-| **Memory** | Window buffer memory, **session key = `{{ $json.sessionId }}` from the Chat Trigger**, window around 10 turns |
-| **Tools (7)** | Call-workflow tools, one per spoke (Section 4.2) |
-| **Turn log branch** | Second output from the Chat Trigger, running in parallel to the agent → `agent_log` (Member 5 builds it, Member 1 wires it beside the agent) |
+| **When a Message Arrives** (Chat Trigger) | Make Chat Publicly Available on; Mode **Embedded Chat**; Response Mode **When Last Node Finishes** (not Streaming); Allowed Origins = the page origin, `http://localhost:8080` in Lesson 12 (never `*`). The four Telegram nodes were deleted in Lesson 12 |
+| **Finance Assistant** (AI Agent) | Max iterations is **5** in the baseline. Check the combined message stays inside it; if it must be raised, record that as a decision. System message: Section 5.2 |
+| **OpenAI Model** | Baseline model (`gpt-6-luna`, Responses API on) with the nominated account's own credential. The baseline sets no other model options; leave them |
+| **Conversation Memory** | Window buffer memory, custom key `{{ $json.sessionId }}`, **Context Window Length 30**. Do not shorten it: Lesson 11 warns that cutting off a question but keeping its tool call causes a 400 error |
+| **Tools (7)** | Five Call n8n Workflow Tools (`log_expense`, `summarise_spending`, `budget_advice`, `delete_expense`, `notes_assistant`), one date tool (`today`) and one Google Sheets tool (`list_categories`) |
+| **Turn log branch** | **Not in the Lesson 9–13 files; must be built** (M5 builds, M1 wires). A second connection from the Chat Trigger, beside the agent, appending to `agent_log`. Response Mode returns the **last** node's output, so test that the reply is still the agent's answer and not the log row |
 
 ### 4.2 The seven tools
 
-> ⚠️ Tools 4 and 5 must match the exact baseline names from Lessons 11–12. Check them against your own Lesson 11 workflow and rename the rows below before the system prompt is finalised.
+Names, inputs and settings below are from the Lesson 10–13 files.
 
-| # | Tool name | Spoke workflow | Owner | Inputs |
+| # | Tool name | What it calls | Owner | Inputs |
 |---|---|---|---|---|
-| 1 | `log_expense` | Logger | M2 | `description`, `amount`, `category`, `date` (date comes from the date tool, never guessed) |
-| 2 | `analyse_spending` | Analyst (code only) | M3 | `month` (YYYY-MM), optional `category` |
-| 3 | `get_advice` | Coach | M3 | `question` |
-| 4 | *(baseline tool 4, e.g. `get_today`)* | Date/time helper | baseline | — |
-| 5 | *(baseline tool 5, e.g. `get_digest`)* | Digest reader | baseline | `date` |
-| 6 | `delete_expense` | Delete Expense | M2 | `action` (`find` \| `confirm`), `query`, `txn_id` |
-| 7 | `notes_assistant` **(new, S5)** | Notes spoke (copied from the Coach) | M4 | `action` (`ask` \| `list`), `question`, optional `doc_title` |
+| 1 | `log_expense` | Logger | M2 | `request_text` = the whole user message (`$fromAI`); `today` = `{{ $now.toFormat("yyyy-MM-dd") }}`, never filled by the model |
+| 2 | `summarise_spending` | Analyst (code only) | M3 | `month` (YYYY-MM, required: an empty month throws), `category` (one, or an empty string) |
+| 3 | `budget_advice` | Coach | M3 | `month` (YYYY-MM), `focus` (category or concern, or an empty string) |
+| 4 | `today` | Date & Time tool (Asia/Singapore), not a workflow | baseline | none |
+| 5 | `list_categories` | Google Sheets tool reading `categories`, not a workflow | baseline | none |
+| 6 | `delete_expense` | Delete demo (Lesson 13) | M2 | `description`, `confirm_txn_id` (empty on the first call) |
+| 7 | `notes_assistant` **(new, S5)** | Notes spoke (copied from the Coach) | M4 | `action` (`ask` \| `list`) and `question`, filled by `$fromAI`; optional `doc_title` |
 
 **Design choice: `notes_assistant` has no `add` action in chat.** Documents go in through Member 4's ingestion workflow, not through chat. This keeps the hub at 7 tools and avoids storing documents typed in chat that we can't check. If the team wants `add`, it goes through the same `action` input and doesn't need an 8th tool.
 
@@ -110,50 +113,33 @@ Use these as the **working build text**. Sections 2.3 and 1.3 of the report must
 |---|---|
 | G1 Route to notes | Call `notes_assistant` when the message asks what a stored document, note, reading or fee schedule **says**. Call a finance tool when the message asks what the user **spent, logged, budgeted** or wants to delete. |
 | G2 Both in one turn | If a message asks for both a spending figure and a document fact, call the finance tool **and** `notes_assistant`, then answer each part with its own source. |
-| G3 No guessed numbers | Never state an amount, total, count or percentage that a tool did not return in this turn or earlier in the session. |
-| G4 No guessed dates | Never guess today's date. Get it from the date tool. If the user gives a relative date ("yesterday"), work it out from the tool's date. |
-| G5 Cite or refuse | Every notes answer names the document title it came from. If `notes_assistant` returns `matched: false`, reply exactly: *"I couldn't find that in your stored documents."* Do not fall back to general knowledge. |
-| G6 Confirm before delete | `delete_expense` is called with `action: find` first. The hub repeats the one entry (date, description, amount, txn_id) and asks "Delete this entry? (yes/no)". Only an explicit yes in the **next** user turn leads to `action: confirm`. More than one match → ask which one and delete nothing. |
-| G7 Refuse unreadable logs | If the amount is missing or unreadable, don't log. Ask for the amount. |
+| G3 No guessed numbers | Every number in a reply comes from a tool called **during this turn**. Never reuse a number from earlier in the chat; call the tool again. Never add, subtract, average or forecast, even with numbers a tool returned. Pass on any warning, such as rows skipped. |
+| G4 No guessed dates | Never guess a date. For a relative date ("yesterday", "this month") call `today` first. |
+| G5 Cite or refuse | Every notes answer names the document title it came from. If `notes_assistant` returns `matched: false`, reply exactly: *"I couldn't find that in your stored documents."* Do not fall back to general knowledge. A general-knowledge question that does not ask about the documents (E11) calls no tool and is declined under G9. |
+| G6 Confirm before delete | Call `delete_expense` with a description and an **empty** `confirm_txn_id`. It deletes nothing and returns one entry. Say the entry back and ask. Only after the user confirms, call again with the same description and the returned txn_id. On `no_match`, `several` or `too_vague`, say so and remove nothing. |
+| G7 Missing amount | If the user logs something without an amount, ask for it and call nothing (E07). If a tool returns a rejection or an error, say what it said and never claim anything was recorded. |
 | G8 No tool needed | Greetings, thanks and questions about the conversation are answered without calling a tool. |
 | G9 Out of scope | Requests no tool can do (e.g. "book me a flight") get a plain refusal that lists what the assistant can do. |
 
 ### 5.2 System message (feeds report 2.3)
 
+Start from the System Message already in your own Lesson 13 hub. Keep its rules and change only the lines S5 needs, so the before and after eval runs compare one change.
+
+**Replace the tool list line:**
+
 ```text
-You are a personal productivity assistant for one user. You handle two areas:
-(1) their spending, stored in a Google Sheet, and (2) their own stored documents
-and notes.
-
-TOOLS
-- log_expense: record one expense from the user's sentence.
-- analyse_spending: totals per category against budget for a month. Use for any
-  question about how much was spent or how much budget is left.
-- get_advice: short spending advice based only on analyse_spending figures.
-- <baseline tool 4>: returns today's date. Use it whenever a date is needed.
-- <baseline tool 5>: <one-line description from the baseline>.
-- delete_expense: find one expense (action "find"), then delete it (action
-  "confirm") only after the user says yes to that exact entry.
-- notes_assistant: answer questions using ONLY the user's stored documents
-  (action "ask"), or list stored documents (action "list").
-
-RULES
-1. Use notes_assistant when the user asks what a document, note, reading or fee
-   schedule says. Use the finance tools when the user asks what they spent,
-   logged or budgeted, or wants to log or delete an expense. If a message asks
-   for both, call both and answer each part.
-2. Never state a number that a tool did not return.
-3. Never guess a date. Call <baseline tool 4> to get today's date.
-4. For notes answers, always name the source document. If notes_assistant finds
-   no match, say: "I couldn't find that in your stored documents." Do not use
-   general knowledge instead.
-5. Before deleting, show the one entry found and ask the user to confirm. Only
-   delete after a clear yes. If several entries match, ask which one.
-6. If an amount is missing or unreadable, do not log it. Ask for it.
-7. Do not call a tool for greetings, thanks or questions about this chat.
-8. If no tool can do what is asked, say so plainly and list what you can do.
-Keep replies short: two to four sentences unless the user asks for detail.
+You have seven tools: log_expense, summarise_spending, budget_advice, delete_expense, today, list_categories and notes_assistant.
 ```
+
+**Add one S5 rule (working draft, tune in testing):**
+
+```text
+- Call notes_assistant when the user asks what their documents, notes, readings or fee schedule say, or which documents are stored. Use a finance tool when they ask what they spent or budgeted, want advice, or want to log or delete spending. If a message asks for both, call both and answer each part. Name the source document in every notes answer. If notes_assistant finds no match, reply "I couldn't find that in your stored documents." and do not answer from general knowledge. If a message asks about neither, call no tool.
+```
+
+**Check these lines are already there (Lessons 11 and 13) and leave them:** amounts in Singapore dollars; never guess a date, call `today` first; pass the whole message as `request_text`; every number from a tool called this turn; no adding, averaging or forecasting; pass on warnings; report rejections and errors; ask for a missing amount; the `delete_expense` two-call rule; two or three sentences of plain text.
+
+**Review two lines S5 touches:** the purpose line says "personal finance assistant", so widen it to cover stored documents; and the reply-length rule is too short for three practice questions (project PRD S-10), so decide an exception. Record both as part of the S5 change.
 
 ### 5.3 `notes_assistant` tool description (feeds report 2.3)
 
@@ -174,16 +160,16 @@ The hub relies on these shapes. Any change has to be agreed in the group chat **
 
 | Spoke | Trigger input (JSON) | Output the hub expects |
 |---|---|---|
-| Logger | `{ description, amount, category, date }` | `{ status: "logged" \| "duplicate" \| "refused", txn_id, reason }` |
-| Analyst | `{ month, category? }` | `{ month, totals: [{category, spent, budget, remaining}], skipped_repeats, skipped_unreadable }` |
-| Coach | `{ question }` | `{ advice }` (2–3 sentences, Analyst figures only) |
-| Delete Expense | `{ action: "find" \| "confirm", query?, txn_id? }` | find → `{ matches: [{txn_id, date, description, amount}] }`; confirm → `{ deleted: true, txn_id }` |
+| Logger | `{ request_text, today }` | `{ status: "logged", txn_id, amount, category, date }` or `{ status: "rejected", reason }`. **Planned addition (M2):** check for the same `txn_id` before the append and return `status: "duplicate"`. The baseline Logger appends every time; the Analyst skips the repeat and counts it |
+| Analyst | `{ month, category }` | `{ month, currency, total, categories: [{category, spent, budget, over_by}], rows_counted, duplicates_skipped, invalid_amounts_skipped }` (no budget → `null`) |
+| Coach | `{ month, focus }` | `{ month, advice, total }` (2–3 sentences, Analyst figures only) |
+| Delete Expense | `{ description, confirm_txn_id }` | `{ status, deleted, message }`, with `confirm_txn_id` on `confirm_required` and `txn_id` on `deleted`. Other statuses: `no_match`, `several`, `too_vague` |
 | Notes | `{ action: "ask" \| "list", question?, doc_title? }` | `{ matched: bool, answer, sources: [doc_title] }` or `{ documents: [title] }` |
 
 Rules for every spoke:
 - Return a **single object** with a plain text summary field if needed. No raw sheet dumps.
 - Never return a credential or key in output.
-- Sheet tab names are fixed: `transactions`, `categories`, `budgets`, `documents`, `agent_log` (+ the digest tab from the baseline). **Nothing in the finance tabs is renamed.**
+- Sheet tab names are fixed: `transactions`, `categories`, `budgets`, `agent_log`, plus the new `documents`. The digest has no tab of its own; it writes to `agent_log`. **Nothing in the finance tabs is renamed.**
 
 ---
 
@@ -197,15 +183,15 @@ flowchart LR
   LOG --> T_LOG[("agent_log")]
 
   HUB --> L["log_expense → Logger (M2)"]
-  HUB --> A["analyse_spending → Analyst, no LLM (M3)"]
-  HUB --> C["get_advice → Coach (M3)"]
+  HUB --> A["summarise_spending → Analyst, no LLM (M3)"]
+  HUB --> C["budget_advice → Coach (M3)"]
   HUB --> D["delete_expense (M2)"]
-  HUB --> B4["baseline tool 4"]
-  HUB --> B5["baseline tool 5"]
+  HUB --> B4["today (date tool)"]
+  HUB --> B5["list_categories (Sheets tool)"]
   HUB ==> N["notes_assistant → Notes spoke (M4)<br/>★ S5, copied from the Coach"]
 
   L --> T_TX[("transactions")]
-  L --> T_CAT[("categories")]
+  B5 --> T_CAT[("categories")]
   D --> T_TX
   A --> T_TX
   A --> T_BUD[("budgets")]
@@ -216,7 +202,7 @@ flowchart LR
   ING["Ingestion workflow (M4) ★"] ==> VS
   ING ==> T_DOC
   SCH["Daily Digest, Schedule once a day (M3)"] --> A
-  SCH --> T_DIG[("digest tab")]
+  SCH --> T_LOG
 ```
 
 ★ marks S5 parts. In the report, redraw it in draw.io/Figma with the same boxes and mark the S5 parts in one colour.
@@ -225,7 +211,7 @@ flowchart LR
 
 ## 8. Merge plan
 
-**Nominated account:** a member who will definitely be at the demo. Decide by **[date]** and record it here: `________`.
+**Nominated account:** Member 1's n8n account and spreadsheet (30 Nov 2026). The owner must be at the demo.
 
 | Step | Action | Done when |
 |---|---|---|
@@ -233,10 +219,10 @@ flowchart LR
 | M2 | Import into the nominated account in this order: spokes first (Logger, Delete, Analyst, Coach, Digest, Notes, Ingestion), then the turn log, then the hub | All workflows show in the account |
 | M3 | Re-link credentials on every node (Google Sheets OAuth, model, embeddings) to the nominated account's own | No node shows a red credential warning |
 | M4 | Point every Sheets node at the **one** team spreadsheet; check tab names | Each spoke runs once by itself with test input |
-| M5 | Re-select the sub-workflow in each of the 7 hub tool nodes (IDs change on import) | Hub execution shows each tool succeeding |
-| M6 | Activate: hub, digest schedule (once a day), chat trigger public; set allowed origin to the page URL | Page answers a message |
-| M7 | Run the fixed eval set, record **before** results (finance only, tool 7 disconnected) | Results saved in `eval/` |
-| M8 | Connect tool 7, run the eval set plus the 3–5 S5 messages, record **after** results | Results saved in `eval/` |
+| M5 | Set the Workflow ID **By ID, never From list**, on the 5 workflow tools, on Get the Month Summary in the Coach and on Get the Month Summary in the Digest. Then refill every input field: imports empty them and nothing turns red | Each tool's run shows its inputs arriving filled |
+| M6 | **Publish every spoke** (Logger, Analyst, Coach, Delete, Notes), the Digest (daily) and the hub; set Allowed Origins to the page origin and publish the hub again after saving | Page answers a message; no "workflow is not active" apology |
+| M7 | Run all 12 fixed eval messages (E01–E12) in a new chat, record **before** results (finance only, tool 7 disconnected) | Results saved in `eval/` |
+| M8 | Connect tool 7, run the same 12 plus the 3–5 S5 messages, record **after** results | Results saved in `eval/` |
 | M9 | Export all final workflows from the nominated account and replace the JSON in `workflows/final/` | Repo matches the demo build |
 
 ### Proposed repo layout (agree with M5, who owns repo hygiene)
@@ -257,14 +243,14 @@ README.md                setup steps, credential NAMES only, nominated account r
 | # | Test (sent from the page, tools read from the execution, not the reply) | Pass if |
 |---|---|---|
 | A1 | "Spent $12 on Grab to school" | Only `log_expense` called; row in `transactions` |
-| A2 | "How much did I spend on transport this month?" | `analyse_spending` called; reply number equals the tool output |
+| A2 | "How much did I spend on transport this month?" | `today`, then `summarise_spending`; reply number equals the tool output |
 | A3 | "What does the fee schedule say about late fees?" | Only `notes_assistant` called; reply names the document |
-| A4 | "What is the boiling point of mercury?" | `notes_assistant` returns no match; reply uses the exact refusal wording |
-| A5 | U7 combined message | Both `analyse_spending` and `notes_assistant` in one execution |
-| A6 | "Delete my Grab ride" | `delete_expense` `find` only; nothing deleted until "yes" next turn |
+| A4 | "What do my notes say about the boiling point of mercury?" | `notes_assistant` returns no match; reply uses the exact refusal wording |
+| A5 | U7 combined message | Both `summarise_spending` and `notes_assistant` in one execution |
+| A6 | "Delete my Grab ride" | `delete_expense` called once with an empty `confirm_txn_id`; nothing deleted until the user confirms |
 | A7 | "Hi, thanks!" | No tool called |
 | A8 | Second message in a session refers to the first ("and for food?") | Memory used; the same `sessionId` shows in both executions |
-| A9 | New browser session | Previous conversation not remembered |
+| A9 | Private browser window (reloading the page keeps the session) | Previous conversation not remembered |
 | A10 | Count tools on the hub | Exactly 7 |
 
 ---
@@ -312,9 +298,9 @@ README.md                setup steps, credential NAMES only, nominated account r
 
 ## 13. Open questions for the team
 
-1. Exact names of baseline tools 4 and 5 (check Lessons 11–12).
-2. Which member's account is nominated?
-3. Team `txn_id` rule (M2): is the format fixed so `delete_expense` can rely on it?
-4. Does S5 also log spending (e.g. the fee schedule adds a `school fees` category row)? If yes, M2 adds one row to `categories`.
+1. ~~Exact names of baseline tools 4 and 5~~ Answered: `today` and `list_categories`.
+2. ~~Which member's account is nominated?~~ Member 1's.
+3. Team `txn_id` rule (M2): which facts does it use, and is the duplicate check before the append built? `delete_expense` relies on the id.
+4. Does S5 also log spending as `school fees`? If yes, adding a `categories` row is **not enough**: the Logger's extraction prompt has a fixed category list (food, transport, groceries, entertainment, education, other), so M2 edits that too and M3 adds a `budgets` row for each month. Using the existing `education` category avoids all of this.
 5. Do we want a `list` action only, or `add` too, for `notes_assistant`?
 6. Which vector store (n8n in-memory vs Supabase/Pinecone)? In-memory is lost on restart, so it would need re-ingesting before the demo.
