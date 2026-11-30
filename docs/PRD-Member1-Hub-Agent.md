@@ -6,7 +6,7 @@
 | **Scenario** | S5 Notes and Reading Assistant (pattern: a tool, with retrieval) |
 | **Owner** | Member 1 |
 | **Repo** | https://github.com/SoeSanWaing/C389_CA2_Team5 |
-| **Status** | Draft v0.2, 30 Nov 2026 (names, inputs and settings corrected to the Lesson 10–13 baseline) |
+| **Status** | Draft v0.4, 30 Nov 2026 (in line with project PRD v0.4, not yet agreed by the team) |
 | **Parent PRD** | [PRD-Project-v0.4.md](PRD-Project-v0.4.md) |
 | **Hard deadline** | Merged on the nominated account **before Lesson 14**; final submission 23:59 on presentation day (Lesson 17 or 18) |
 
@@ -26,10 +26,10 @@ The hub is the one entry point that holds everything together. It takes a chat m
 ### Out of scope (other members own these)
 | Item | Owner |
 |---|---|
-| Logger, txn_id duplicate check, delete_expense spoke, `transactions` and `categories` tabs | Member 2 |
-| Analyst (no LLM), Coach, Daily Digest, `budgets` tab | Member 3 |
-| Vector store, embeddings, `documents` tab, ingestion, citation and refusal behaviour | Member 4 |
-| Chat page, CORS origin, turn log branch, `agent_log` tab, repo hygiene | Member 5 |
+| Logger, `txn_id` duplicate check, delete_expense spoke, Daily Digest, `transactions`, `categories` and `budgets` tabs with sample data, eval design and runs | Member 2 |
+| Analyst (no LLM), Coach, tip turn rule R11 (drafted for M1 to paste), finance review of the notes | Member 3 |
+| Pinecone index, embeddings, `documents` tab, ingestion, upload form, Notes spoke (citation, refusal, practice branch), fee schedule and finance notes | Member 4 |
+| Chat page with the **Add document** link, CORS origin, turn log branch, `agent_log` turns, repo hygiene | Member 5 |
 
 The hub owner still **checks** that these pieces meet their contracts (Section 6) and plugs them into the hub.
 
@@ -69,6 +69,10 @@ These are checked on the merged build, on the nominated account, at the demo.
 | U7 | "How much have I spent on school fees this month, and what does the fee schedule say is due next term?" | `today`, then `summarise_spending` **and** `notes_assistant` in the same turn |
 | U8 | "What did I just ask you?" | No tool, answered from session memory (a spending figure always needs a fresh tool call) |
 | U9 | "What is the capital of France?" (does not ask about the documents; fixed eval E11) | No tool; says it can only help with spending and stored documents |
+| U10 | "Give me 3 practice questions on my food notes" | `notes_assistant` (`ask`, `doc_title` = `Finance Notes: Food`) |
+| U11 | "How can I cut back this month?" → advice from my figures | `today`, then `budget_advice` only |
+| U12 | "Can I add a document?" → told to use the Add document link | No tool |
+| U13 | (stretch) "In October 2026, which category am I over budget in, and what do my notes say about cutting it?" | `summarise_spending`, then `notes_assistant`; never `budget_advice` |
 
 ---
 
@@ -97,9 +101,11 @@ Names, inputs and settings below are from the Lesson 10–13 files.
 | 4 | `today` | Date & Time tool (Asia/Singapore), not a workflow | baseline | none |
 | 5 | `list_categories` | Google Sheets tool reading `categories`, not a workflow | baseline | none |
 | 6 | `delete_expense` | Delete demo (Lesson 13) | M2 | `description`, `confirm_txn_id` (empty on the first call) |
-| 7 | `notes_assistant` **(new, S5)** | Notes spoke (copied from the Coach) | M4 | `action` (`ask` \| `list`) and `question`, filled by `$fromAI`; optional `doc_title` |
+| 7 | `notes_assistant` **(new, S5)** | Notes spoke (copied from the Coach) | M4 | `action` (`ask` \| `list`), `question` and `doc_title` (the exact document title, or an empty string), all filled by `$fromAI` |
 
-**Design choice: `notes_assistant` has no `add` action in chat.** Documents go in through Member 4's ingestion workflow, not through chat. This keeps the hub at 7 tools and avoids storing documents typed in chat that we can't check. If the team wants `add`, it goes through the same `action` input and doesn't need an 8th tool.
+**Design choice: `notes_assistant` has no `add` action.** Users add documents through Member 4's upload form, linked from the page, and the team can also run the ingestion workflow by hand. The form is not a hub tool, so the hub stays at 7 tools, and the model never has to copy a document's text.
+
+**Before the "before" eval run**, remove "whether they are over budget" from the `budget_advice` description on `L12_hub`: fixed eval E08 expects `summarise_spending` for that question.
 
 ---
 
@@ -109,9 +115,11 @@ Use these as the **working build text**. Sections 2.3 and 1.3 of the report must
 
 ### 5.1 Guardrails (feeds report 1.3)
 
+G1 to G13 match R1 to R13 in the project PRD, Section 8.
+
 | Rule | Exact condition or wording |
 |---|---|
-| G1 Route to notes | Call `notes_assistant` when the message asks what a stored document, note, reading or fee schedule **says**. Call a finance tool when the message asks what the user **spent, logged, budgeted** or wants to delete. |
+| G1 Route to notes | Call `notes_assistant` when the message asks what a stored document, note or fee schedule **says**, or which documents are stored. Call a finance tool when the message asks what the user **spent, logged, budgeted** or wants to delete. |
 | G2 Both in one turn | If a message asks for both a spending figure and a document fact, call the finance tool **and** `notes_assistant`, then answer each part with its own source. |
 | G3 No guessed numbers | Every number in a reply comes from a tool called **during this turn**. Never reuse a number from earlier in the chat; call the tool again. Never add, subtract, average or forecast, even with numbers a tool returned. Pass on any warning, such as rows skipped. |
 | G4 No guessed dates | Never guess a date. For a relative date ("yesterday", "this month") call `today` first. |
@@ -120,6 +128,10 @@ Use these as the **working build text**. Sections 2.3 and 1.3 of the report must
 | G7 Missing amount | If the user logs something without an amount, ask for it and call nothing (E07). If a tool returns a rejection or an error, say what it said and never claim anything was recorded. |
 | G8 No tool needed | Greetings, thanks and questions about the conversation are answered without calling a tool. |
 | G9 Out of scope | Requests no tool can do (e.g. "book me a flight") get a plain refusal that lists what the assistant can do. |
+| G10 Practice and topic questions | Practice questions, or a question limited to one topic, go to `notes_assistant` (`ask`, with `doc_title` set to the exact title, such as `Finance Notes: Food`). Never write practice questions from general knowledge. No stored note → the G5 refusal. |
+| G11 Tip turn (stretch) | Asked which category is over budget **and** what the notes say about cutting it: call `summarise_spending` first. For each category with `over_by` above 0 (at most two, highest first), call `notes_assistant` with `doc_title` = `Finance Notes: <Category>`. Give the figure and the note's tip, naming the note. Nothing over budget → figures only, no notes call. No stored note → the figure and the G5 wording. Never call `budget_advice`, and never calculate `over_by`. |
+| G12 Coach versus notes | "What do my notes say", "quiz me" → `notes_assistant`. "How am I doing", "what should I do", "how can I cut back" → `budget_advice` only, because the Coach calls the Analyst itself (E05). "Am I over budget on X" → `summarise_spending` (E08). |
+| G13 Adding a document | Call no tool. Point the user to the **Add document** link. Never claim a document was stored. |
 
 ### 5.2 System message (feeds report 2.3)
 
@@ -131,25 +143,42 @@ Start from the System Message already in your own Lesson 13 hub. Keep its rules 
 You have seven tools: log_expense, summarise_spending, budget_advice, delete_expense, today, list_categories and notes_assistant.
 ```
 
-**Add one S5 rule (working draft, tune in testing):**
+**Add the S5 routing rule (G1, G2, G5, G10, G12; working draft, tune in testing):**
 
 ```text
-- Call notes_assistant when the user asks what their documents, notes, readings or fee schedule say, or which documents are stored. Use a finance tool when they ask what they spent or budgeted, want advice, or want to log or delete spending. If a message asks for both, call both and answer each part. Name the source document in every notes answer. If notes_assistant finds no match, reply "I couldn't find that in your stored documents." and do not answer from general knowledge. If a message asks about neither, call no tool.
+- Call notes_assistant when the user asks what their documents, notes or fee schedule say, asks which documents are stored, or asks for practice questions on their notes. For one topic, set doc_title to the exact title, such as Finance Notes: Food. Use a finance tool when they ask what they spent or budgeted, or want to log or delete spending. For what they should do or how to cut back, call budget_advice only. If a message asks for both finance and documents, call both and answer each part. Name the source document in every notes answer. If notes_assistant finds no match, reply "I couldn't find that in your stored documents." Never answer, or write practice questions, from general knowledge. If a message asks about neither, call no tool.
 ```
+
+**Add the document rule (G13):**
+
+```text
+- If the user wants to add or upload a document, call no tool. Tell them to use the Add document link on the page, and never say a document was stored.
+```
+
+**Stretch only (G11), starting text for Member 3 to review, added last:**
+
+```text
+- If the user asks which category is over budget and what their notes say about cutting it, call summarise_spending first. For at most two categories whose over_by is above 0, highest first, call notes_assistant with doc_title Finance Notes: <Category>. Give the figure and the tip and name the note. If nothing is over budget, give the figures and do not call notes_assistant. Do not call budget_advice. Never calculate over_by.
+```
+
+**When to add them:** none before the "before" eval run. Add the first two with tool 7. Add the stretch rule only after the core and practice questions are stable, then rerun the whole set.
 
 **Check these lines are already there (Lessons 11 and 13) and leave them:** amounts in Singapore dollars; never guess a date, call `today` first; pass the whole message as `request_text`; every number from a tool called this turn; no adding, averaging or forecasting; pass on warnings; report rejections and errors; ask for a missing amount; the `delete_expense` two-call rule; two or three sentences of plain text.
 
-**Review two lines S5 touches:** the purpose line says "personal finance assistant", so widen it to cover stored documents; and the reply-length rule is too short for three practice questions (project PRD S-10), so decide an exception. Record both as part of the S5 change.
+**Review two lines S5 touches:** the purpose line says "personal finance assistant", so widen it to cover stored documents; and the reply-length rule is too short for three practice questions (project PRD S-10), so add an agreed exception, for example "except when listing practice questions". Record both as part of the S5 change.
 
 ### 5.3 `notes_assistant` tool description (feeds report 2.3)
 
 ```text
-Answers questions using only the user's stored documents (notes, readings, fee
-schedules) and says which document each answer came from. action "ask" needs
-"question"; action "list" returns the stored document titles. Returns
-matched=false when nothing relevant is found. Do NOT use this for the user's own
-spending, totals, budgets, logging or deleting expenses: use the finance tools
-for those.
+Answers questions using only the user's stored documents (finance notes, a fee
+schedule and documents the user has added) and says which document each answer
+came from. Use it when the user asks what their documents or notes say, or wants
+practice questions on them. action "ask" needs "question"; set doc_title to the
+exact document title to limit it to one document, or leave it empty. action
+"list" returns the stored document titles. Returns matched=false when nothing
+relevant is found. It cannot add, change or delete documents. Do NOT use this for
+the user's own spending, totals, budgets, advice on their spending, or logging or
+deleting expenses: use the finance tools for those.
 ```
 
 ---
@@ -161,10 +190,10 @@ The hub relies on these shapes. Any change has to be agreed in the group chat **
 | Spoke | Trigger input (JSON) | Output the hub expects |
 |---|---|---|
 | Logger | `{ request_text, today }` | `{ status: "logged", txn_id, amount, category, date }` or `{ status: "rejected", reason }`. **Planned addition (M2):** check for the same `txn_id` before the append and return `status: "duplicate"`. The baseline Logger appends every time; the Analyst skips the repeat and counts it |
-| Analyst | `{ month, category }` | `{ month, currency, total, categories: [{category, spent, budget, over_by}], rows_counted, duplicates_skipped, invalid_amounts_skipped }` (no budget → `null`) |
+| Analyst | `{ month, category }` | `{ month, currency, total, categories: [{category, spent, budget, over_by}], rows_counted, duplicates_skipped, invalid_amounts_skipped }` (no budget → `null`; `over_by` above 0 means over budget; unchanged from the baseline) |
 | Coach | `{ month, focus }` | `{ month, advice, total }` (2–3 sentences, Analyst figures only) |
 | Delete Expense | `{ description, confirm_txn_id }` | `{ status, deleted, message }`, with `confirm_txn_id` on `confirm_required` and `txn_id` on `deleted`. Other statuses: `no_match`, `several`, `too_vague` |
-| Notes | `{ action: "ask" \| "list", question?, doc_title? }` | `{ matched: bool, answer, sources: [doc_title] }` or `{ documents: [title] }` |
+| Notes | `{ action: "ask" \| "list", question?, doc_title? }` | `{ matched: bool, answer, sources: [doc_title] }` or `{ documents: [title] }`. Practice questions use `ask`; the spoke decides internally. The upload form does not change this contract |
 
 Rules for every spoke:
 - Return a **single object** with a plain text summary field if needed. No raw sheet dumps.
@@ -177,7 +206,7 @@ Rules for every spoke:
 
 ```mermaid
 flowchart LR
-  P["Chat page (M5)<br/>widget, allowed origin"] --> CT["Chat Trigger (public)"]
+  P["Chat page (M5)<br/>widget, Add document link, allowed origin"] --> CT["Chat Trigger (public)"]
   CT --> HUB["Hub AI Agent (M1)<br/>model + session memory"]
   CT --> LOG["Turn log branch (M5)<br/>beside the agent"]
   LOG --> T_LOG[("agent_log")]
@@ -196,13 +225,15 @@ flowchart LR
   A --> T_TX
   A --> T_BUD[("budgets")]
   C --> A
-  N ==> VS[("Vector store ★")]
+  N ==> VS[("Pinecone vector store ★")]
   N ==> T_DOC[("documents ★")]
 
   ING["Ingestion workflow (M4) ★"] ==> VS
   ING ==> T_DOC
-  SCH["Daily Digest, Schedule once a day (M3)"] --> A
+  SCH["Daily Digest, Schedule once a day (M2)"] --> A
   SCH --> T_LOG
+  P -. "Add document link" .-> FORM["Upload form (M4) ★<br/>n8n form, login"]
+  FORM ==> ING
 ```
 
 ★ marks S5 parts. In the report, redraw it in draw.io/Figma with the same boxes and mark the S5 parts in one colour.
@@ -216,13 +247,13 @@ flowchart LR
 | Step | Action | Done when |
 |---|---|---|
 | M1 | Each member exports their workflow(s) as JSON and pushes to `workflows/<member>/` on a branch | JSON in repo, no credentials inside (search for `apiKey`, `token`, `Bearer`) |
-| M2 | Import into the nominated account in this order: spokes first (Logger, Delete, Analyst, Coach, Digest, Notes, Ingestion), then the turn log, then the hub | All workflows show in the account |
-| M3 | Re-link credentials on every node (Google Sheets OAuth, model, embeddings) to the nominated account's own | No node shows a red credential warning |
-| M4 | Point every Sheets node at the **one** team spreadsheet; check tab names | Each spoke runs once by itself with test input |
+| M2 | Export a backup of `L12_hub` and its spokes. The hub and six finance tools are **already on this account**, so import only what is new or changed: teammates' spokes first, then Notes and Ingestion (with the form), then add the turn log branch to the hub. Do not import another hub | All workflows show in the account; backup saved |
+| M3 | Re-link credentials on every imported node (Google Sheets, model, embeddings, Pinecone) and set the upload form's basic authentication credential. Credentials are named, never pasted | No node shows a red credential warning; the form asks for a login |
+| M4 | Point every Sheets node at the **one** team spreadsheet; clear old test rows the team agrees on; check tab names | Each spoke runs once by itself with test input |
 | M5 | Set the Workflow ID **By ID, never From list**, on the 5 workflow tools, on Get the Month Summary in the Coach and on Get the Month Summary in the Digest. Then refill every input field: imports empty them and nothing turns red | Each tool's run shows its inputs arriving filled |
-| M6 | **Publish every spoke** (Logger, Analyst, Coach, Delete, Notes), the Digest (daily) and the hub; set Allowed Origins to the page origin and publish the hub again after saving | Page answers a message; no "workflow is not active" apology |
-| M7 | Run all 12 fixed eval messages (E01–E12) in a new chat, record **before** results (finance only, tool 7 disconnected) | Results saved in `eval/` |
-| M8 | Connect tool 7, run the same 12 plus the 3–5 S5 messages, record **after** results | Results saved in `eval/` |
+| M6 | **Publish every spoke** (Logger, Analyst, Coach, Delete), the Digest (daily) and the hub; set Allowed Origins to the page origin and publish the hub again after saving | Page answers a message; no "workflow is not active" apology |
+| M7 | Fix the `budget_advice` description (Section 4.2), freeze the finance data, then run all 12 fixed eval messages (E01–E12) in a new chat. Record **before** results with tool 7 and the S5 rules not added | Results saved in `eval/` |
+| M8 | Publish Notes and Ingestion, connect tool 7, add the S5 rules, publish the hub. Run the same 12 plus X1–X5, and the extra tests in their own table. Record **after** results | Results saved in `eval/` |
 | M9 | Export all final workflows from the nominated account and replace the JSON in `workflows/final/` | Repo matches the demo build |
 
 ### Proposed repo layout (agree with M5, who owns repo hygiene)
@@ -252,6 +283,12 @@ README.md                setup steps, credential NAMES only, nominated account r
 | A8 | Second message in a session refers to the first ("and for food?") | Memory used; the same `sessionId` shows in both executions |
 | A9 | Private browser window (reloading the page keeps the session) | Previous conversation not remembered |
 | A10 | Count tools on the hub | Exactly 7 |
+| A11 | "Give me 3 practice questions on my food notes" | Only `notes_assistant`; three questions, each naming its note |
+| A12 | "How can I save more this month?" | `today`, then `budget_advice`; not `notes_assistant` |
+| A13 | "What do my food notes say about cutting down?" | Only `notes_assistant` |
+| A14 | "Can I upload a document?" | No tool; points to the Add document link |
+| A15 | Ask about an unstored topic, upload a document on it, ask again (project PRD S-16, after the eval runs) | Refusal first, then an answer naming the new document |
+| A16 | (stretch) Project PRD S-13 to S-15 | Tools as listed there, inside 5 iterations, no `budget_advice` |
 
 ---
 
@@ -259,10 +296,11 @@ README.md                setup steps, credential NAMES only, nominated account r
 
 | When | Milestone |
 |---|---|
-| This week | Contracts (§6) agreed in the group chat; nominated account chosen; repo skeleton pushed |
-| Lesson 13 | Hub drafted with the 6 finance tools working; tool 7 stubbed (returns a fixed `matched:false`) |
+| This week | Contracts (§6) and v0.4 agreed in the group chat; teammates send exports; repo skeleton merged |
+| Lesson 13 | Hub working with the 6 finance tools; digest published; S5 rules drafted but **not added** |
 | **Before Lesson 14** | **All spokes merged on the nominated account**; "before" eval run done |
-| Lesson 14 (clinic) | Notes spoke connected; combined message (A5) working end to end from the page |
+| Lesson 14 (clinic) | Notes spoke connected with the S5 rules; combined message (A5) working end to end from the page |
+| After the core is stable | Upload form (M4, M5), then practice questions, then the tip turn. Anything unstable at the cutoff is dropped and logged in report 2.5 |
 | Term break | "After" eval run; tune system message from failures; freeze build |
 | 2 days before demo | Final export to repo; report sections drafted; rehearse with the page already open |
 | Lesson 17/18 | Present intro, architecture, wrap-up; submit report PDF, .pptx, repo |
@@ -277,7 +315,7 @@ README.md                setup steps, credential NAMES only, nominated account r
 | 2.1 Architecture | Diagram from §7, cleaned up | — |
 | 2.3 Tool description and system message | Pasted **word for word** from the final hub | Screenshot of the tool node description field |
 | Presentation: Intro | Problem, scenario S5, what "finance + notes" means for a student | — |
-| Presentation: Architecture | Walk the diagram: page → trigger → hub → 7 tools → sheets/vector store | — |
+| Presentation: Architecture | Walk the diagram: page → trigger → hub → 7 tools → sheets/Pinecone, and the upload form beside it | — |
 | Presentation: Wrap-up | What works, what we cut and why, eval before vs after headline numbers | Numbers from M3's 3.3 table |
 
 ---
@@ -293,6 +331,9 @@ README.md                setup steps, credential NAMES only, nominated account r
 | Cold start slow at demo | Looks broken | Say up front that the first turn is slow; warm it up before presenting |
 | Credential leaks into exported JSON or screenshots | Rule breach | Grep exports before every push; crop screenshots |
 | Nominated account owner absent at demo | Demo can't run | Pick the most reliable attendee; a second member also has edit access to the sheet |
+| Hub mixes up the Coach and the notes | Eval failures | G12, the tool description, and tests A12 and A13 |
+| A turn needs more than 5 agent iterations | Turn stops early | Count the calls in the execution; name the month in tip-turn tests |
+| S5 rules added before the "before" run | No clean comparison | Step M7 before M8, every time |
 
 ---
 
@@ -300,7 +341,10 @@ README.md                setup steps, credential NAMES only, nominated account r
 
 1. ~~Exact names of baseline tools 4 and 5~~ Answered: `today` and `list_categories`.
 2. ~~Which member's account is nominated?~~ Member 1's.
-3. Team `txn_id` rule (M2): which facts does it use, and is the duplicate check before the append built? `delete_expense` relies on the id.
-4. Does S5 also log spending as `school fees`? If yes, adding a `categories` row is **not enough**: the Logger's extraction prompt has a fixed category list (food, transport, groceries, entertainment, education, other), so M2 edits that too and M3 adds a `budgets` row for each month. Using the existing `education` category avoids all of this.
-5. Do we want a `list` action only, or `add` too, for `notes_assistant`?
-6. Which vector store (n8n in-memory vs Supabase/Pinecone)? In-memory is lost on restart, so it would need re-ingesting before the demo.
+3. Keep the `txn_id` rule (date + amount + merchant) or add the category or note (M2)? Two same-amount purchases on one day with no shop named get one id. Is the duplicate check before the append built?
+4. ~~Does S5 also log spending as `school fees`?~~ Yes (project PRD F17, all M2): one `categories` row, `budgets` rows, **and** the fixed category list in the Logger's extraction prompt. Using `education` instead would avoid all three.
+5. ~~`list` only, or `add` too?~~ `ask` and `list`. Adding is done on the upload form.
+6. ~~Which vector store?~~ Pinecone, with n8n in-memory plus re-ingesting as the fallback.
+7. Exact wording of the reply-length exception for practice questions.
+8. Keep the tip turn (G11) and the upload form? Cutoff dates for each.
+9. Keep one or two non-finance documents? Ask the lecturer at the clinic.
