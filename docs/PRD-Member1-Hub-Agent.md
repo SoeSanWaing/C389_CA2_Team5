@@ -109,7 +109,7 @@ Names, inputs and settings below are from the Lesson 10–13 files.
 
 **Design choice: `summary` is an action on tool 7, not an eighth tool.** The brief allows at most seven tools and gives "summary" as an example action. The summary is prepared at ingestion, so the hub only passes it on.
 
-**Before the "before" eval run**, remove "whether they are over budget" from the `budget_advice` description on `L12_hub`: fixed eval E08 expects `summarise_spending` for that question.
+**Before the "before" eval run**, remove "whether they are over budget" from the `budget_advice` description on `L12_hub`: fixed eval E08 expects `summarise_spending` for that question. Also add `duplicate` to the statuses in the `log_expense` description once Member 2's duplicate check is in the Logger.
 
 ---
 
@@ -250,8 +250,8 @@ flowchart LR
 
 | Step | Action | Done when |
 |---|---|---|
-| M1 | Each member exports their workflow(s) as JSON and pushes to `workflows/<member>/` on a branch | JSON in repo, no credentials inside (search for `apiKey`, `token`, `Bearer`) |
-| M2 | Export a backup of `L12_hub` and its spokes. The hub and six finance tools are **already on this account**, so import only what is new or changed: teammates' spokes first, then Notes and Ingestion (with the form), then add the turn log branch to the hub. Do not import another hub | All workflows show in the account; backup saved |
+| M1 | Each member exports their workflow(s) as JSON and sends them to Member 1 in a private message. Nothing is pushed until the lecturer answers about the public repo, because exports contain spreadsheet links and the chat address | JSON received, no credentials inside (search for `apiKey`, `token`, `Bearer`) |
+| M2 | Export a backup of `L12_hub` and its spokes. The hub and six finance tools are **already on this account**, so import only what is new or changed: teammates' spokes first, then Notes and Ingestion (with the form), then add the turn log branch to the hub, above the agent on the canvas. Make Member 2's Logger edits **inside** the existing Logger, so its id and the hub link stay the same. Do not import another hub | All workflows show in the account; backup saved |
 | M3 | Re-link credentials on every imported node (Google Sheets, model, embeddings, Pinecone) and set the upload form's basic authentication credential. Credentials are named, never pasted | No node shows a red credential warning; the form asks for a login |
 | M4 | Point every Sheets node at the **one** team spreadsheet; clear old test rows the team agrees on; check tab names | Each spoke runs once by itself with test input |
 | M5 | Set the Workflow ID **By ID, never From list**, on the 5 workflow tools, on Get the Month Summary in the Coach and on Get the Month Summary in the Digest. Then refill every input field: imports empty them and nothing turns red | Each tool's run shows its inputs arriving filled |
@@ -263,7 +263,7 @@ flowchart LR
 ### Proposed repo layout (agree with M5, who owns repo hygiene)
 ```
 /workflows/final/        exported JSON of the merged build (submitted)
-/workflows/<member>/     working exports before merge
+/workflows/working/      working exports, only if the lecturer agrees
 /site/                   chat page (index.html)
 /docs/                   this PRD, architecture diagram, guardrails
 /eval/                   eval set, expected tools, before/after results
