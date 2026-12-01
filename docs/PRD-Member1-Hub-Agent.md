@@ -6,7 +6,7 @@
 | **Scenario** | S5 Notes and Reading Assistant (pattern: a tool, with retrieval) |
 | **Owner** | Member 1 |
 | **Repo** | https://github.com/SoeSanWaing/C389_CA2_Team5 |
-| **Status** | Draft v0.5, 1 Dec 2026 (in line with project PRD v0.5) |
+| **Status** | Draft v0.5, 1 Dec 2026, updated 2 Dec 2026 (in line with project PRD v0.5) |
 | **Parent PRD** | [PRD-Project-v0.5.md](PRD-Project-v0.5.md) |
 | **Hard deadline** | Merged on the nominated account **before Lesson 14**; final submission 23:59 on presentation day (Lesson 17 or 18) |
 
@@ -154,9 +154,10 @@ You have seven tools: log_expense, summarise_spending, budget_advice, delete_exp
 - Call notes_assistant when the user asks what their documents, notes or fee schedule say, asks which documents are stored, or asks for practice questions on, or a summary of, a stored note. For one topic, set doc_title to the exact title, such as Finance Notes: Food or Study Notes: Statistics. For a summary or short notes from a note, use action summary with doc_title; if the title is not clear, use action list first. Show the summary as it is, then end with Source: and the document title. Add nothing else to a summary. If reason is no_summary, say the document is stored but has no prepared summary and offer to answer questions on it. Use a finance tool when they ask what they spent or budgeted, want their spending summarised, or want to log or delete spending. For what they should do or how to cut back, call budget_advice only. If a message asks for both finance and documents, call both and answer each part. Name the source document in every notes answer. If notes_assistant finds no match, reply "I couldn't find that in your stored documents." Never answer, or write practice questions, notes or summaries, from general knowledge. If a message asks about neither, call no tool.
 ```
 
-**Add the document rule (G13):**
+**Add the document rule (G13) and the upload practice mark (F31 in the project PRD):**
 
 ```text
+- Show practice questions as the tool gives them, including any "not checked" mark.
 - If the user wants to add or upload a document, call no tool. Tell them to use the Add document link on the page, and never say a document was stored.
 ```
 
@@ -297,6 +298,7 @@ README.md                setup steps, credential NAMES only, nominated account r
 | A18 | "Summarise my notes on <a topic not stored>" | `notes_assistant`; the exact refusal wording |
 | A19 | "Give me 3 practice questions on my <topic> study notes" | Only `notes_assistant`; each question names the study note |
 | A20 | "Summarise <an uploaded document>" | `notes_assistant`; says it is stored but has no prepared summary |
+| A21 | "Give me 3 practice questions on <an upload with practice Q&A ticked>" | Only `notes_assistant`; the reply keeps the mark "Generated from your upload, not checked by the team" |
 
 ---
 
