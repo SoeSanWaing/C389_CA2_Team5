@@ -545,4 +545,4 @@ Demo rules: page already open and warmed up, say up front that the first turn is
 - Build order (Section 12) and open questions 15 and 16.
 - Nominated account: Member 1's (open question 2).
 
-**Not updated:** `Member-Task-Guide-v2.md` still follows v0.3. The Member 1 PRD still needs R10 to R13.
+**Not updated:** `Member-Task-Guide-v2.md` still follows v0.3.
