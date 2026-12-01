@@ -21,5 +21,5 @@ Scenario **S5: Notes and Reading Assistant**, built beside the Finance Tracker b
 
 ## Docs
 
-- [Project PRD v0.4 (whole build, not yet agreed)](docs/PRD-Project-v0.4.md)
+- [Project PRD v0.5 (whole build)](docs/PRD-Project-v0.5.md)
 - [Hub agent and merge PRD (Member 1)](docs/PRD-Member1-Hub-Agent.md)
