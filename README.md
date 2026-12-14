@@ -21,5 +21,7 @@ Scenario **S5: Notes and Reading Assistant**, built beside the Finance Tracker b
 
 ## Docs
 
-- [Project PRD v0.5 (whole build)](docs/PRD-Project-v0.5.md)
+- [Project PRD v0.7 (whole build)](docs/PRD-Project-v0.7.md)
 - [Hub agent and merge PRD (Member 1)](docs/PRD-Member1-Hub-Agent.md)
+- [Notes spoke hand-over for tool 7 (from Member 4)](docs/Member1-Notes-Spoke-Integration-Guide.md)
+- [Member task guide](Member-Task-Guide-v2.md)
